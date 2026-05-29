@@ -1,0 +1,207 @@
+services:
+  # ============ PostgreSQL + pgvector ============
+  db:
+    image: pgvector/pgvector:pg15
+    container_name: salescopilot-db
+    environment:
+      POSTGRES_USER: salescopilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-salescopilot123}
+      POSTGRES_DB: salescopilot
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U salescopilot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+  # ============ Redis ============
+  redis:
+    image: redis:7-alpine
+    container_name: salescopilot-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+  # ============ LiveKit SFU ============
+  livekit:
+    image: livekit/livekit-server:v1.9
+    container_name: salescopilot-livekit
+    command: --config /etc/livekit.yaml --node-ip=${LIVEKIT_NODE_IP:-127.0.0.1}
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+  # ============ FastAPI Backend ============
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: liuliu111222444/salescopilot-backend:latest
+    container_name: salescopilot-backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://salescopilot:${POSTGRES_PASSWORD:-salescopilot123}@db:5432/salescopilot
+      DATABASE_URL_SYNC: postgresql://salescopilot:${POSTGRES_PASSWORD:-salescopilot123}@db:5432/salescopilot
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecret}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      SECRET_KEY: ${SECRET_KEY:-change-me-to-a-random-secret-key}
+      DEBUG: ${DEBUG:-true}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LLM_DEFAULT_PROVIDER: ${LLM_DEFAULT_PROVIDER:-deepseek}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-deepseek-chat}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      GLM_API_KEY: ${GLM_API_KEY:-}
+      GLM_BASE_URL: ${GLM_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+      SPARK_APP_ID: ${SPARK_APP_ID:-}
+      SPARK_API_KEY: ${SPARK_API_KEY:-}
+      SPARK_API_SECRET: ${SPARK_API_SECRET:-}
+      SPARK_BASE_URL: ${SPARK_BASE_URL:-https://spark-api-open.xf-yun.com/x2/}
+      IFLYTEK_ASR_APP_ID: ${IFLYTEK_ASR_APP_ID:-${SPARK_APP_ID:-}}
+      IFLYTEK_ASR_API_KEY: ${IFLYTEK_ASR_API_KEY:-${SPARK_API_KEY:-}}
+      IFLYTEK_ASR_API_SECRET: ${IFLYTEK_ASR_API_SECRET:-${SPARK_API_SECRET:-}}
+      ALIBABA_STT_ACCESS_KEY_ID: ${ALIBABA_STT_ACCESS_KEY_ID:-}
+      ALIBABA_STT_ACCESS_KEY_SECRET: ${ALIBABA_STT_ACCESS_KEY_SECRET:-}
+      ALIBABA_STT_APP_KEY: ${ALIBABA_STT_APP_KEY:-}
+    volumes:
+      - ../knowledge_base:/app/knowledge_base:ro
+      - recordings:/app/recordings
+    ports:
+      - "0.0.0.0:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+  # ============ Celery Worker ============
+  celery-worker:
+    image: liuliu111222444/salescopilot-backend:latest
+    container_name: salescopilot-celery
+    command: celery -A app.workers.celery_app worker --loglevel=info
+    environment:
+      DATABASE_URL: postgresql+asyncpg://salescopilot:${POSTGRES_PASSWORD:-salescopilot123}@db:5432/salescopilot
+      DATABASE_URL_SYNC: postgresql://salescopilot:${POSTGRES_PASSWORD:-salescopilot123}@db:5432/salescopilot
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecret}
+      LLM_DEFAULT_PROVIDER: ${LLM_DEFAULT_PROVIDER:-deepseek}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-deepseek-chat}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      GLM_API_KEY: ${GLM_API_KEY:-}
+      GLM_BASE_URL: ${GLM_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+      SPARK_APP_ID: ${SPARK_APP_ID:-}
+      SPARK_API_KEY: ${SPARK_API_KEY:-}
+      SPARK_API_SECRET: ${SPARK_API_SECRET:-}
+      SPARK_BASE_URL: ${SPARK_BASE_URL:-https://spark-api-open.xf-yun.com/x2/}
+      IFLYTEK_ASR_APP_ID: ${IFLYTEK_ASR_APP_ID:-${SPARK_APP_ID:-}}
+      IFLYTEK_ASR_API_KEY: ${IFLYTEK_ASR_API_KEY:-${SPARK_API_KEY:-}}
+      IFLYTEK_ASR_API_SECRET: ${IFLYTEK_ASR_API_SECRET:-${SPARK_API_SECRET:-}}
+      ALIBABA_STT_ACCESS_KEY_ID: ${ALIBABA_STT_ACCESS_KEY_ID:-}
+      ALIBABA_STT_ACCESS_KEY_SECRET: ${ALIBABA_STT_ACCESS_KEY_SECRET:-}
+      ALIBABA_STT_APP_KEY: ${ALIBABA_STT_APP_KEY:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+  # ============ Next.js Frontend ============
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: liuliu111222444/salescopilot-frontend:latest
+    container_name: salescopilot-frontend
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://backend:8000}
+    ports:
+      - "0.0.0.0:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+  # ============ Nginx Reverse Proxy ============
+  nginx:
+    image: nginx:alpine
+    container_name: salescopilot-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - salescopilot-net
+
+volumes:
+  pgdata:
+  redisdata:
+  recordings:
+
+networks:
+  salescopilot-net:
+    driver: bridge

@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Build
+.next/
+dist/
+build/
+
+# Environment
+.env
+!docker/.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Uploads/recordings
+uploads/
+recordings/
+
+# Archives & large files
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.png
+*.jpg
+
+# Generated docs
+SALESCOPILOT.md
+SalesCopilot_*.html
+
+# Temp
+docker/tmp_*
+docker/Dockerfile.config
+.claude/
+
+# Test data scripts
+seed_test_data.py
+
+# Binary/model files
+frontend/public/models/
+*.glb
