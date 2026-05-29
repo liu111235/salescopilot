@@ -2,6 +2,8 @@
 
 面向中国汽车销售场景的实时 AI 辅助系统。通过 WebRTC 视频通话、实时语音转写、AI 情感与意图分析、智能话术推荐，帮助销售顾问提升成交转化率。
 
+[Docker Hub](https://hub.docker.com/repositories/liuliu111222444) | [GitHub](https://github.com/liu111235/salescopilot)
+
 ---
 
 ## 核心功能
@@ -231,11 +233,18 @@ print(asyncio.run(llm.chat('hi','test', max_tokens=10)))
 
 ---
 
-## 镜像拉取
+## Docker Hub 镜像
+
+| 镜像 | 地址 |
+|---|---|
+| Backend | [liuliu111222444/salescopilot-backend](https://hub.docker.com/repository/docker/liuliu111222444/salescopilot-backend) |
+| Frontend | [liuliu111222444/salescopilot-frontend](https://hub.docker.com/repository/docker/liuliu111222444/salescopilot-frontend) |
+| Config | [liuliu111222444/salescopilot-config](https://hub.docker.com/repository/docker/liuliu111222444/salescopilot-config) |
 
 ```bash
 docker pull liuliu111222444/salescopilot-backend:latest
 docker pull liuliu111222444/salescopilot-frontend:latest
+docker pull liuliu111222444/salescopilot-config:latest
 ```
 
 或直接使用 `docker compose up -d`（若 `docker-compose.yml` 中已配置 `image` 字段），Docker 会自动拉取。
