@@ -53,3 +53,13 @@ seed_test_data.py
 # Binary/model files
 frontend/public/models/
 *.glb
+# Extra cleanup
+1.doc
+1.txt
+auto_type.py
+business-plan.pdf
+faster-whisper-plan(1).md
+certs/
+frontend/certificates/
+frontend/.env.local
+*.tsbuildinfo
